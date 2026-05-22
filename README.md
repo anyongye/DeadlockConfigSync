@@ -59,6 +59,6 @@ Before syncing, the app backs up the original target folder under the same app d
 
 ## Notes
 
-- Close Deadlock and Steam before syncing.
+- Close Deadlock and Steam before syncing(tbh u dont really need to).
 - The first version copies the entire `1422450` folder.
 - The app does not read or sync Steam login credentials.

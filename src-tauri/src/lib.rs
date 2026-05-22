@@ -460,7 +460,19 @@ fn json_escape(value: &str) -> String {
 }
 
 #[tauri::command]
-fn sync_deadlock_config(
+async fn sync_deadlock_config(
+    steam_path: String,
+    source_steam_id: String,
+    target_steam_ids: Vec<String>,
+) -> Result<Vec<SyncResult>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        sync_deadlock_config_blocking(steam_path, source_steam_id, target_steam_ids)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+fn sync_deadlock_config_blocking(
     steam_path: String,
     source_steam_id: String,
     target_steam_ids: Vec<String>,
@@ -493,10 +505,9 @@ fn sync_deadlock_config(
             None
         };
 
-        if target_path.exists() {
-            fs::remove_dir_all(&target_path).map_err(|error| error.to_string())?;
-        }
-        copy_dir_all(&source_path, &target_path)?;
+        fs::create_dir_all(&target_path).map_err(|error| error.to_string())?;
+        clear_dir_contents(&target_path)?;
+        copy_dir_contents(&source_path, &target_path)?;
 
         results.push(SyncResult {
             target_steam_id: target_id,
@@ -619,7 +630,7 @@ fn backup_folder(target_path: &Path, target_id: &str) -> Result<PathBuf, String>
     fs::create_dir_all(&backup_root).map_err(|error| error.to_string())?;
 
     let backup_path = backup_root.join(format!("{target_id}-{APP_ID}-{timestamp}"));
-    copy_dir_all(target_path, &backup_path)?;
+    copy_dir_contents(target_path, &backup_path)?;
     Ok(backup_path)
 }
 
@@ -673,7 +684,27 @@ fn collect_stats(
     Ok(())
 }
 
-fn copy_dir_all(source: &Path, destination: &Path) -> Result<(), String> {
+fn clear_dir_contents(path: &Path) -> Result<(), String> {
+    if !path.is_dir() {
+        return Ok(());
+    }
+
+    for entry in fs::read_dir(path).map_err(|error| error.to_string())? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let entry_path = entry.path();
+        let file_type = entry.file_type().map_err(|error| error.to_string())?;
+
+        if file_type.is_dir() {
+            fs::remove_dir_all(&entry_path).map_err(|error| error.to_string())?;
+        } else {
+            fs::remove_file(&entry_path).map_err(|error| error.to_string())?;
+        }
+    }
+
+    Ok(())
+}
+
+fn copy_dir_contents(source: &Path, destination: &Path) -> Result<(), String> {
     fs::create_dir_all(destination).map_err(|error| error.to_string())?;
 
     for entry in fs::read_dir(source).map_err(|error| error.to_string())? {
@@ -682,7 +713,7 @@ fn copy_dir_all(source: &Path, destination: &Path) -> Result<(), String> {
         let next_destination = destination.join(entry.file_name());
 
         if file_type.is_dir() {
-            copy_dir_all(&entry.path(), &next_destination)?;
+            copy_dir_contents(&entry.path(), &next_destination)?;
         } else {
             fs::copy(entry.path(), next_destination).map_err(|error| error.to_string())?;
         }

@@ -143,21 +143,6 @@ input {
   text-overflow: ellipsis;
 }
 
-.launch-button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 48px;
-  margin-top: 10px;
-  border: 0;
-  border-radius: 12px;
-  color: #fffdf9;
-  background: linear-gradient(180deg, #c9821e, #a86811);
-  font-weight: 700;
-  box-shadow: 0 16px 26px rgba(176, 107, 19, 0.25);
-}
-
 .version {
   margin-top: 12px;
   color: #b9b1a6;

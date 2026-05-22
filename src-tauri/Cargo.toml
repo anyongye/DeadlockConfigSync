@@ -1,6 +1,6 @@
 [package]
 name = "deadlock-config-sync"
-version = "0.1.0"
+version = "1.1.0"
 description = "Sync Deadlock config folders between Steam accounts"
 authors = ["Deadlock Config Sync"]
 license = ""

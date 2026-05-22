@@ -33,7 +33,6 @@ const t = {
   sync: "\u914d\u7f6e\u540c\u6b65",
   backups: "\u5907\u4efd\u5386\u53f2",
   about: "\u5173\u4e8e",
-  launch: "\u542f\u52a8\u6e38\u620f",
   title: "\u914d\u7f6e\u540c\u6b65",
   subtitle: "\u5728\u4e0d\u540c Steam \u8d26\u53f7\u4e4b\u95f4\u5907\u4efd\u3001\u6062\u590d\u6216\u540c\u6b65 Deadlock \u914d\u7f6e\u3002",
   search: "\u641c\u7d22\u8d26\u53f7...",
@@ -377,11 +376,7 @@ function App() {
           <UserRound size={16} />
           <span>{sourceAccount?.steamId ?? t.noProfile}</span>
         </div>
-        <button className="launch-button">
-          <Gamepad2 size={17} />
-          {t.launch}
-        </button>
-        <small className="version">v0.1.0</small>
+        <small className="version">v1.1</small>
       </aside>
 
       <section className="workspace">
@@ -759,7 +754,7 @@ function AboutView() {
   return (
     <section className="single-panel about-panel">
       <strong>Deadlock Config Sync</strong>
-      <p>版本 1.0</p>
+      <p>版本 1.1</p>
       <p>用于在不同 Steam 账号之间同步 Deadlock 配置目录。</p>
       <button onClick={() => void invoke("open_url", { url: githubUrl })}>{githubUrl}</button>
     </section>

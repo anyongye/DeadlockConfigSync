@@ -8,9 +8,9 @@ import {
   Gamepad2,
   HardDrive,
   History,
+  Info,
   RefreshCw,
   Search,
-  Settings,
   ShieldCheck,
   Trash2,
   UserRound
@@ -21,7 +21,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { BackupEntry, SteamAccount, SyncResult } from "./types";
 
 const appWindow = getCurrentWindow();
-type NavId = "accounts" | "sync" | "backups" | "settings";
+type NavId = "accounts" | "sync" | "backups" | "about";
 type AppSettings = {
   pinnedSourceId: string | null;
   cachedAccounts: SteamAccount[];
@@ -32,7 +32,7 @@ const t = {
   accounts: "\u8d26\u53f7\u5e93",
   sync: "\u914d\u7f6e\u540c\u6b65",
   backups: "\u5907\u4efd\u5386\u53f2",
-  settings: "\u8bbe\u7f6e",
+  about: "\u5173\u4e8e",
   launch: "\u542f\u52a8\u6e38\u620f",
   title: "\u914d\u7f6e\u540c\u6b65",
   subtitle: "\u5728\u4e0d\u540c Steam \u8d26\u53f7\u4e4b\u95f4\u5907\u4efd\u3001\u6062\u590d\u6216\u540c\u6b65 Deadlock \u914d\u7f6e\u3002",
@@ -58,8 +58,8 @@ const t = {
   syncLog: "\u540c\u6b65\u65e5\u5fd7",
   noProfile: "\u672a\u9009\u62e9\u914d\u7f6e",
   accountSummary: "\u5df2\u68c0\u6d4b\u5230\u7684 Steam \u8d26\u53f7\u4e0e Deadlock \u914d\u7f6e\u76ee\u5f55\u3002",
-  backupSummary: "\u5907\u4efd\u4f1a\u5728\u540c\u6b65\u524d\u81ea\u52a8\u521b\u5efa\uff0c\u4f4d\u4e8e deadlock-config-backups \u76ee\u5f55\u3002",
-  settingsSummary: "\u5e38\u7528\u8def\u5f84\u3001\u540c\u6b65\u8303\u56f4\u548c\u5b89\u5168\u9009\u9879\u3002",
+  backupSummary: "\u5907\u4efd\u4f1a\u5728\u540c\u6b65\u524d\u81ea\u52a8\u521b\u5efa\uff0c\u4e0e app-settings.json \u4fdd\u5b58\u5728\u540c\u4e00\u4e2a\u5e94\u7528\u6570\u636e\u76ee\u5f55\u3002",
+  aboutSummary: "Deadlock Config Sync \u7684\u7248\u672c\u4e0e\u9879\u76ee\u4fe1\u606f\u3002",
   emptyPage: "\u8be5\u9875\u9762\u6b63\u5728\u5efa\u8bbe\u4e2d\uff0c\u5f53\u524d\u7248\u672c\u5148\u4fdd\u7559\u5165\u53e3\u548c\u72b6\u6001\u4fe1\u606f\u3002",
   scanFailed: "\u626b\u63cf\u5931\u8d25",
   syncFailed: "\u540c\u6b65\u5931\u8d25",
@@ -127,7 +127,7 @@ function App() {
     accounts: { title: t.accounts, subtitle: t.accountSummary },
     sync: { title: t.title, subtitle: t.subtitle },
     backups: { title: t.backups, subtitle: t.backupSummary },
-    settings: { title: t.settings, subtitle: t.settingsSummary }
+    about: { title: t.about, subtitle: t.aboutSummary }
   }[activeNav];
 
   function pushLog(message: string) {
@@ -370,7 +370,7 @@ function App() {
           <NavItem id="accounts" activeNav={activeNav} setActiveNav={setActiveNav} icon={<Database size={18} />} label={t.accounts} badge={visibleAccounts.length} />
           <NavItem id="sync" activeNav={activeNav} setActiveNav={setActiveNav} icon={<Archive size={18} />} label={t.sync} />
           <NavItem id="backups" activeNav={activeNav} setActiveNav={setActiveNav} icon={<History size={18} />} label={t.backups} />
-          <NavItem id="settings" activeNav={activeNav} setActiveNav={setActiveNav} icon={<Settings size={18} />} label={t.settings} />
+          <NavItem id="about" activeNav={activeNav} setActiveNav={setActiveNav} icon={<Info size={18} />} label={t.about} />
         </nav>
 
         <div className="profile-pill">
@@ -473,12 +473,8 @@ function App() {
             />
           )}
 
-          {activeNav === "settings" && (
-            <section className="single-panel">
-              <strong>{viewMeta.title}</strong>
-              <p>{viewMeta.subtitle}</p>
-              <p>{t.emptyPage}</p>
-            </section>
+          {activeNav === "about" && (
+            <AboutView />
           )}
 
           <section className="log-panel">
@@ -560,6 +556,7 @@ function SteamPathPanel({ steamPath, setSteamPath, scanAccounts, isBusy }: Steam
           {t.scan}
         </button>
       </div>
+      <p className="helper-note">如果没有找到你的 Steam 账号，请先启动一次 Deadlock 来创建 config 文件夹。</p>
     </section>
   );
 }
@@ -754,6 +751,19 @@ function formatBackupTime(value: string | null) {
   const seconds = Number(value);
   if (!Number.isFinite(seconds)) return value;
   return new Date(seconds * 1000).toLocaleString("zh-CN", { hour12: false });
+}
+
+function AboutView() {
+  const githubUrl = "https://github.com/anyongye/DeadlockConfigSync";
+
+  return (
+    <section className="single-panel about-panel">
+      <strong>Deadlock Config Sync</strong>
+      <p>版本 1.0</p>
+      <p>用于在不同 Steam 账号之间同步 Deadlock 配置目录。</p>
+      <button onClick={() => void invoke("open_url", { url: githubUrl })}>{githubUrl}</button>
+    </section>
+  );
 }
 
 type AccountCardProps = {

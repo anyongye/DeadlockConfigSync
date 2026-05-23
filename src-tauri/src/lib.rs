@@ -44,6 +44,7 @@ struct BackupEntry {
 struct AppSettings {
     pinned_source_id: Option<String>,
     cached_accounts: Vec<SteamAccount>,
+    backup_retention_limit: Option<u64>,
 }
 
 #[tauri::command]
@@ -53,12 +54,14 @@ fn load_settings() -> Result<AppSettings, String> {
         return Ok(AppSettings {
             pinned_source_id: None,
             cached_accounts: Vec::new(),
+            backup_retention_limit: None,
         });
     };
 
     Ok(AppSettings {
         pinned_source_id: read_json_string_field(&content, "pinnedSourceId"),
         cached_accounts: read_cached_accounts(&content),
+        backup_retention_limit: read_json_u64_field(&content, "backupRetentionLimit").filter(|limit| *limit > 0),
     })
 }
 
@@ -75,6 +78,20 @@ fn save_cached_accounts(accounts: Vec<SteamAccount>) -> Result<(), String> {
     let mut settings = load_settings()?;
     settings.cached_accounts = accounts;
     write_settings(&settings)
+}
+
+#[tauri::command]
+fn save_backup_retention_limit(limit: Option<u64>) -> Result<(), String> {
+    let normalized_limit = limit.filter(|value| *value > 0);
+    let mut settings = load_settings()?;
+    settings.backup_retention_limit = normalized_limit;
+    write_settings(&settings)?;
+
+    if let Some(limit) = normalized_limit {
+        prune_old_backups(limit)?;
+    }
+
+    Ok(())
 }
 
 #[tauri::command]
@@ -111,7 +128,7 @@ fn list_backups() -> Result<Vec<BackupEntry>, String> {
         });
     }
 
-    backups.sort_by(|a, b| b.name.cmp(&a.name));
+    sort_backups_newest_first(&mut backups);
     Ok(backups)
 }
 
@@ -427,6 +444,10 @@ fn write_settings(settings: &AppSettings) -> Result<(), String> {
         Some(id) => content.push_str(&format!("  \"pinnedSourceId\": \"{}\",\n", json_escape(id))),
         None => content.push_str("  \"pinnedSourceId\": null,\n"),
     }
+    match settings.backup_retention_limit {
+        Some(limit) => content.push_str(&format!("  \"backupRetentionLimit\": {limit},\n")),
+        None => content.push_str("  \"backupRetentionLimit\": null,\n"),
+    }
     content.push_str("  \"cachedAccounts\": [\n");
     for (index, account) in settings.cached_accounts.iter().enumerate() {
         if index > 0 {
@@ -514,6 +535,10 @@ fn sync_deadlock_config_blocking(
             backup_path: backup_path.map(|path| path.to_string_lossy().to_string()),
             copied_path: target_path.to_string_lossy().to_string(),
         });
+    }
+
+    if let Some(limit) = load_settings()?.backup_retention_limit {
+        prune_old_backups(limit)?;
     }
 
     Ok(results)
@@ -638,6 +663,35 @@ fn backup_root_path() -> Result<PathBuf, String> {
     Ok(app_data_dir()?.join(BACKUP_ROOT))
 }
 
+fn sort_backups_newest_first(backups: &mut [BackupEntry]) {
+    backups.sort_by(|a, b| {
+        b.created_at
+            .cmp(&a.created_at)
+            .then_with(|| b.name.cmp(&a.name))
+    });
+}
+
+fn prune_old_backups(limit: u64) -> Result<(), String> {
+    if limit == 0 {
+        return Ok(());
+    }
+
+    let mut backups = list_backups()?;
+    if backups.len() <= limit as usize {
+        return Ok(());
+    }
+
+    sort_backups_newest_first(&mut backups);
+    for backup in backups.into_iter().skip(limit as usize) {
+        let backup_path = PathBuf::from(backup.path);
+        if backup_path.is_dir() {
+            fs::remove_dir_all(backup_path).map_err(|error| error.to_string())?;
+        }
+    }
+
+    Ok(())
+}
+
 fn folder_stats(path: &Path) -> Result<(u64, u64, Option<String>), String> {
     let mut file_count = 0;
     let mut folder_size = 0;
@@ -728,6 +782,7 @@ pub fn run() {
             load_settings,
             save_pinned_source_id,
             save_cached_accounts,
+            save_backup_retention_limit,
             list_backups,
             clear_backups,
             delete_backups,

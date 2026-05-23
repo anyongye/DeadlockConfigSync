@@ -21,10 +21,13 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { BackupEntry, SteamAccount, SyncResult } from "./types";
 
 const appWindow = getCurrentWindow();
+const APP_VERSION = "1.2";
+
 type NavId = "accounts" | "sync" | "backups" | "about";
 type AppSettings = {
   pinnedSourceId: string | null;
   cachedAccounts: SteamAccount[];
+  backupRetentionLimit: number | null;
 };
 
 const t = {
@@ -103,6 +106,7 @@ function App() {
   const [logs, setLogs] = useState<string[]>([t.ready]);
   const [backups, setBackups] = useState<BackupEntry[]>([]);
   const [selectedBackupNames, setSelectedBackupNames] = useState<string[]>([]);
+  const [backupRetentionLimit, setBackupRetentionLimit] = useState("0");
   const [isBusy, setIsBusy] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [activeNav, setActiveNav] = useState<NavId>("sync");
@@ -153,6 +157,7 @@ function App() {
       try {
         const settings = await invoke<AppSettings>("load_settings");
         const savedPinnedSourceId = settings.pinnedSourceId ?? "";
+        setBackupRetentionLimit(String(settings.backupRetentionLimit ?? 0));
         if (!canceled && settings.cachedAccounts.length > 0) {
           setPinnedSourceId(savedPinnedSourceId);
           setAccounts(settings.cachedAccounts);
@@ -351,6 +356,34 @@ function App() {
     }
   }
 
+  async function saveBackupRetentionLimit() {
+    const parsedLimit = Number(backupRetentionLimit);
+    const normalizedLimit = Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.floor(parsedLimit) : 0;
+
+    try {
+      await invoke("save_backup_retention_limit", {
+        limit: normalizedLimit > 0 ? normalizedLimit : null
+      });
+      setBackupRetentionLimit(String(normalizedLimit));
+      await refreshBackups();
+      pushLog(normalizedLimit > 0 ? `已设置最多保留 ${normalizedLimit} 个备份。` : "已关闭备份自动清理。");
+      setDialog({
+        kind: "success",
+        title: "已保存设置",
+        message: normalizedLimit > 0
+          ? `超过 ${normalizedLimit} 个备份后会自动删除最旧的备份。`
+          : "备份自动清理已关闭。"
+      });
+    } catch (error) {
+      pushLog(`保存备份自动清理设置失败：${String(error)}`);
+      setDialog({
+        kind: "error",
+        title: "保存失败",
+        message: String(error)
+      });
+    }
+  }
+
   return (
     <main className="app-shell">
       <div className="drag-strip" onMouseDown={startWindowDrag} />
@@ -376,7 +409,7 @@ function App() {
           <UserRound size={16} />
           <span>{sourceAccount?.steamId ?? t.noProfile}</span>
         </div>
-        <small className="version">v1.1</small>
+        <small className="version">v{APP_VERSION}</small>
       </aside>
 
       <section className="workspace">
@@ -461,6 +494,9 @@ function App() {
               backups={backups}
               selectedBackupNames={selectedBackupNames}
               setSelectedBackupNames={setSelectedBackupNames}
+              backupRetentionLimit={backupRetentionLimit}
+              setBackupRetentionLimit={setBackupRetentionLimit}
+              saveBackupRetentionLimit={saveBackupRetentionLimit}
               refreshBackups={refreshBackups}
               deleteSelectedBackups={deleteSelectedBackups}
               clearBackupHistory={clearBackupHistory}
@@ -656,6 +692,9 @@ type BackupsViewProps = {
   backups: BackupEntry[];
   selectedBackupNames: string[];
   setSelectedBackupNames: (names: string[]) => void;
+  backupRetentionLimit: string;
+  setBackupRetentionLimit: (value: string) => void;
+  saveBackupRetentionLimit: () => void;
   refreshBackups: () => void;
   deleteSelectedBackups: () => void;
   clearBackupHistory: () => void;
@@ -666,6 +705,9 @@ function BackupsView({
   backups,
   selectedBackupNames,
   setSelectedBackupNames,
+  backupRetentionLimit,
+  setBackupRetentionLimit,
+  saveBackupRetentionLimit,
   refreshBackups,
   deleteSelectedBackups,
   clearBackupHistory,
@@ -712,6 +754,25 @@ function BackupsView({
         </div>
       </div>
 
+      <div className="backup-retention">
+        <div>
+          <strong>自动清理备份</strong>
+          <p>超过保留数量后自动删除最旧的备份，填 0 表示关闭。</p>
+        </div>
+        <label>
+          <span>最多保留</span>
+          <input
+            type="number"
+            min="0"
+            step="1"
+            value={backupRetentionLimit}
+            onChange={(event) => setBackupRetentionLimit(event.target.value.replace(/[^\d]/g, ""))}
+          />
+          <span>个</span>
+        </label>
+        <button onClick={saveBackupRetentionLimit}>保存设置</button>
+      </div>
+
       {backups.length === 0 ? (
         <p>暂无备份。同步前会自动备份目标账号原目录。</p>
       ) : (
@@ -754,7 +815,7 @@ function AboutView() {
   return (
     <section className="single-panel about-panel">
       <strong>Deadlock Config Sync</strong>
-      <p>版本 1.1</p>
+      <p>版本 {APP_VERSION}</p>
       <p>用于在不同 Steam 账号之间同步 Deadlock 配置目录。</p>
       <button onClick={() => void invoke("open_url", { url: githubUrl })}>{githubUrl}</button>
     </section>

@@ -21,7 +21,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { BackupEntry, SteamAccount, SyncResult } from "./types";
 
 const appWindow = getCurrentWindow();
-const APP_VERSION = "1.2";
+const APP_VERSION = "1.3";
 
 type NavId = "accounts" | "sync" | "backups" | "about";
 type AppSettings = {

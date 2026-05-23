@@ -529,6 +529,7 @@ fn sync_deadlock_config_blocking(
         fs::create_dir_all(&target_path).map_err(|error| error.to_string())?;
         clear_dir_contents(&target_path)?;
         copy_dir_contents(&source_path, &target_path)?;
+        touch_dir_files(&target_path)?;
 
         results.push(SyncResult {
             target_steam_id: target_id,
@@ -770,6 +771,23 @@ fn copy_dir_contents(source: &Path, destination: &Path) -> Result<(), String> {
             copy_dir_contents(&entry.path(), &next_destination)?;
         } else {
             fs::copy(entry.path(), next_destination).map_err(|error| error.to_string())?;
+        }
+    }
+
+    Ok(())
+}
+
+fn touch_dir_files(path: &Path) -> Result<(), String> {
+    for entry in fs::read_dir(path).map_err(|error| error.to_string())? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let file_type = entry.file_type().map_err(|error| error.to_string())?;
+        let entry_path = entry.path();
+
+        if file_type.is_dir() {
+            touch_dir_files(&entry_path)?;
+        } else {
+            let content = fs::read(&entry_path).map_err(|error| error.to_string())?;
+            fs::write(&entry_path, content).map_err(|error| error.to_string())?;
         }
     }
 
